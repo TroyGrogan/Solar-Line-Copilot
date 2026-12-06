@@ -38,7 +38,7 @@ def collect(conn, line, seconds, tracker=None):
     for _ in range(seconds):
         line.step()
         batch = tracker.update(poll(line))
-        warnings += batch.warnings + store.save(conn, batch, store.open_work_order(conn, batch.ts))
+        warnings += batch.warnings + store.save(conn, batch, store.open_work_order(conn))
     return tracker, warnings
 
 
@@ -80,12 +80,16 @@ def test_collector_restart_does_not_split_state_intervals(conn):
     assert conn.execute("SELECT count(*) FROM machine_states").fetchone()[0] <= before + changed
 
 
-def test_one_work_order_is_seeded_and_reused(conn):
+def test_modules_go_to_the_oldest_open_work_order(conn):
     line = Line(seed=9, start_time=1_765_000_000)
-    collect(conn, line, 900)
-    orders = conn.execute("SELECT id FROM work_orders").fetchall()
-    assert len(orders) == 1
-    assert conn.execute("SELECT count(DISTINCT work_order) FROM module_steps").fetchone()[0] == 1
+    collect(conn, line, 300)  # no order released yet: recorded without one
+    conn.execute("INSERT INTO work_orders (id, product, quantity, created_at) VALUES "
+                 "('WO-B', 'SLC-400M', 100, '2026-12-02'), ('WO-A', 'SLC-400M', 100, '2026-12-01')")
+    collect(conn, line, 300)
+    conn.execute("UPDATE work_orders SET status = 'complete' WHERE id = 'WO-A'")  # the ERP called it built
+    collect(conn, line, 300)
+    by_order = dict(conn.execute("SELECT coalesce(work_order, '-'), count(*) FROM module_steps GROUP BY 1").fetchall())
+    assert set(by_order) == {"-", "WO-A", "WO-B"}
 
 
 def test_reused_serial_is_reported(conn):

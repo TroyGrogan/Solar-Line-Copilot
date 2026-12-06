@@ -75,8 +75,32 @@ services:
       db:
         condition: service_healthy
 
-  # Added as each part is built:
-  # erp:        build: ./backend/erp         (mock NetSuite-style REST)
+  erp:                                 # the mock ERP (NetSuite-style REST)
+    build:
+      context: ./backend               # one image for the mock and the sync; reuses db/schema.sql
+      dockerfile: erp/Dockerfile
+    environment:
+      ERP_DATA: /data/erp-data.json
+    volumes:
+      - erpdata:/data
+    ports:
+      - "8100:8100"
+
+  erp-sync:                            # pulls work orders, pushes finished modules
+    build:
+      context: ./backend
+      dockerfile: erp/Dockerfile
+    command: ["python", "-m", "erp.sync"]
+    env_file: .env
+    environment:
+      ERP_URL: http://erp:8100
+    restart: unless-stopped            # if the database connection drops, start over
+    depends_on:
+      db:
+        condition: service_healthy
+      erp:
+        condition: service_started
 
 volumes:
   pgdata:
+  erpdata:

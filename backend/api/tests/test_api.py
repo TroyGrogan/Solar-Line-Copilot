@@ -122,3 +122,29 @@ def test_ask_rejects_unknown_provider_and_effort(client):
     assert client.post("/ask", json={"question": "hi", "provider": "other"}).status_code == 422
     assert client.post("/ask", json={"question": "hi", "effort": "off"}).status_code == 422
     assert client.post("/ask", json={"question": ""}).status_code == 422
+
+
+def test_erp_status_follows_the_sync(client):
+    conn = client.conn
+    try:
+        assert client.get("/erp/status").json()["label"] == "Not synced"
+        conn.execute("INSERT INTO erp_sync (system, attempted_at, synced_at) VALUES ('NetSuite-style mock', now(), now() - interval '40 s')")
+        conn.execute("UPDATE work_orders SET quantity_built = 300")
+        e = client.get("/erp/status").json()
+        assert (e["state"], e["label"], e["last_sync"], e["error"]) == ("run", "Synced", "40 s ago", None)
+        assert (e["work_order"], e["product"], e["ordered"], e["pushed_finished"]) == ("WO-2612-001", "SLC-400M", 1500, 300)
+        assert e["finished"] == conn.execute(
+            "SELECT count(*) FROM module_steps WHERE station = 'IVT-01' AND result = 'pass'").fetchone()[0] > 0
+
+        conn.execute("UPDATE erp_sync SET error = 'Can''t reach the ERP (ConnectError)'")
+        assert client.get("/erp/status").json()["state"] == "fault"
+        conn.execute("UPDATE erp_sync SET error = NULL, attempted_at = now() - interval '10 min'")
+        assert client.get("/erp/status").json()["label"] == "Sync stopped"
+    finally:
+        conn.execute("DELETE FROM erp_sync")
+        conn.execute("UPDATE work_orders SET quantity_built = 0")
+
+
+def test_erp_status_without_an_open_order(empty_client):
+    e = empty_client.get("/erp/status").json()
+    assert (e["state"], e["work_order"], e["last_sync"]) == ("idle", None, "never")

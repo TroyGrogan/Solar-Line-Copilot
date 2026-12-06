@@ -2,7 +2,7 @@
 
 A simulated solar module production line streams machine data over Modbus. Python collects it into PostgreSQL, computes OEE and quality alerts, traces every module by serial number, and syncs with a mock ERP. An AI agent answers questions using live line data plus RAG over datasheets and SOPs.
 
-> **Status: everything but the ERP is live.** The simulated line flows through the collector and analytics into the API and UI: OEE, station status, alerts, module traces and the shift report are real. The Documents screen searches real datasheets and SOPs. Ask Copilot runs an agent (Claude or OpenAI) that answers by calling tools over the line data and documents, and writes the shift report's actions for the next shift. The ERP panel is still sample data (`backend/api/app/sample_data.py`) until `erp/` is built.
+> **Status: every part is live.** The simulated line flows through the collector and analytics into the API and UI: OEE, station status, alerts, module traces and the shift report are real. The Documents screen searches real datasheets and SOPs. Ask Copilot runs an agent (Claude or OpenAI) that answers by calling tools over the line data and documents, and writes the shift report's actions for the next shift. Work orders come from a NetSuite-style mock ERP, and finished modules are pushed back to it.
 
 ## Architecture
 
@@ -24,7 +24,7 @@ Line simulator ──Modbus TCP──▶ Collector ──writes──▶ Postgre
 | `backend/analytics/` | OEE = Availability × Performance × Quality, rule alerts, anomaly detection | **done**: shift OEE with downtime reasons, alert worker, rolling z-score |
 | `backend/rag/` | Datasheet + SOP ingestion, spec extraction, retrieval | **done**: 7 documents, 108 specs with source lines, BM25 retrieval (hit@3 13/14 on its eval) |
 | `backend/api/` | FastAPI: `/oee`, `/stations`, `/modules/{serial}/trace`, `/alerts`, `/documents`, `/ask`, shift report; the agent | **done**: agent with 4 tools over Anthropic or OpenAI ([how it works](backend/api/README.md)) |
-| `backend/erp/` | NetSuite-style mock REST service and sync job | to build (Dec 11) |
+| `backend/erp/` | NetSuite-style mock REST service and sync job | **done**: work orders in, hourly completions out, idempotent; behind an interface a real NetSuite client could implement ([how it works](backend/erp/README.md)) |
 | `frontend/` | Operator UI: Overview, Ask Copilot, Module trace, Alerts, Documents, Shift report | **live** |
 
 ## Run it
@@ -51,7 +51,7 @@ psql -d postgres -c "CREATE ROLE solar LOGIN PASSWORD 'solar'" && createdb -O so
 ```
 
 ```bash
-for d in backend/simulator backend/collector backend/analytics backend/rag backend/api; do (cd $d && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt); done
+for d in backend/simulator backend/collector backend/analytics backend/rag backend/erp backend/api; do (cd $d && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt); done
 ```
 
 ```bash
@@ -62,6 +62,14 @@ Then, one per terminal:
 
 ```bash
 cd backend/simulator && source .venv/bin/activate && python -m sim.server --speed 10
+```
+
+```bash
+cd backend/erp && source .venv/bin/activate && uvicorn --factory erp.mock:app --port 8100
+```
+
+```bash
+cd backend/erp && source .venv/bin/activate && python -m erp.sync
 ```
 
 ```bash
@@ -110,9 +118,13 @@ cd backend/analytics && TEST_DATABASE_URL=postgresql://solar:solar@localhost:543
 cd backend/rag && TEST_DATABASE_URL=postgresql://solar:solar@localhost:5432/solar_line .venv/bin/pytest
 ```
 
+```bash
+cd backend/erp && TEST_DATABASE_URL=postgresql://solar:solar@localhost:5432/solar_line .venv/bin/pytest
+```
+
 Without `TEST_DATABASE_URL` the database tests are skipped.
 
-CI runs the API, simulator, collector, analytics and RAG tests (all but the simulator's with a Postgres service) and the frontend build on every push (`.github/workflows/ci.yml`).
+CI runs the API, simulator, collector, analytics, RAG and ERP tests (all but the simulator's with a Postgres service) and the frontend build on every push (`.github/workflows/ci.yml`).
 
 ## API keys
 

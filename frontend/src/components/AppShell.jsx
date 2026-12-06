@@ -39,7 +39,7 @@ export function AppShell({
           {erp ? (
             <>
               <div className="sl-small"><StatusPill state={erp.state} label={erp.label} /></div>
-              <div className="sl-small sl-faint">{erp.system} · {erp.last_sync}</div>
+              <div className="sl-small sl-faint" title={erp.error || undefined}>{erp.system} · {erp.last_sync}</div>
             </>
           ) : <div className="sl-small sl-faint">Not connected</div>}
         </div>

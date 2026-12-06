@@ -13,7 +13,7 @@ from sim.line import Line
 
 def fill(conn, feed):
     for b in feed.batches:
-        collector_store.save(conn, b, collector_store.open_work_order(conn, b.ts))
+        collector_store.save(conn, b, None)
     feed.batches.clear()
 
 

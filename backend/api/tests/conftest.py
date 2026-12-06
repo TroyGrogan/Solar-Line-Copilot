@@ -64,6 +64,7 @@ def run_line(conn, script: dict, hours: float) -> None:
         mp.setattr(sim.line, "MTBF_S", float("inf"))  # only the scripted events happen
         mp.setattr(sim.line, "DRIFT_EVERY_S", float("inf"))
         line, tracker, engine = Line(seed=2, start_time=START), Tracker(), Engine()
+        conn.execute("INSERT INTO work_orders (id, product, quantity, created_at) VALUES ('WO-2612-001', 'SLC-400M', 1500, now())")
         for t in range(0, int(hours * 3600), 10):
             if t in script:
                 script[t](line)
@@ -72,7 +73,7 @@ def run_line(conn, script: dict, hours: float) -> None:
             snap = line.snapshot()
             snap["line"]["speed"] = 1
             batch = tracker.update({b: decode(fields_for(b), encode(fields_for(b), v)) for b, v in snap.items()})
-            collector_store.save(conn, batch, collector_store.open_work_order(conn, batch.ts))
+            collector_store.save(conn, batch, collector_store.open_work_order(conn))
             analytics_store.save_alerts(conn, engine.process(batch.ts, batch.readings, batch.steps))
 
 

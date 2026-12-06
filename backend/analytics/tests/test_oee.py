@@ -60,7 +60,7 @@ def test_oee_from_the_database(conn, quiet):
     line.start_fault("LAM-01", 1, 1200)
     feed.run(3600)
     for b in feed.batches:
-        collector_store.save(conn, b, collector_store.open_work_order(conn, b.ts))
+        collector_store.save(conn, b, None)
 
     first, last = feed.batches[0].ts, feed.batches[-1].ts
     r = oee(conn, first - timedelta(hours=1), last + timedelta(hours=6))  # clipped to the data

@@ -2,8 +2,8 @@
 
 Line data (OEE, stations, alerts, traces, the shift report) comes from PostgreSQL:
 the collector's tables and the analytics worker's alerts. Documents come from the
-tables rag.ingest fills. /ask runs the agent (agent.py) over both. The ERP status is
-still sample data (sample_data.py) until erp/ exists.
+tables rag.ingest fills. /ask runs the agent (agent.py) over both. The ERP status
+comes from what the ERP sync (backend/erp) records.
 Endpoint paths and response shapes are the contract the web UI renders.
 """
 
@@ -17,9 +17,8 @@ from pydantic import BaseModel, Field
 from analytics.plant import NAMES
 from analytics.store import apply_schema
 
-from . import agent, library, line
+from . import agent, erp, library, line
 from .providers import ProviderError
-from . import sample_data as sample
 
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://solar:solar@localhost:5432/solar_line")
 
@@ -177,5 +176,5 @@ def ask(req: AskRequest, conn=Depends(db)):
 
 
 @app.get("/erp/status")
-def erp_status():
-    return sample.ERP_STATUS
+def erp_status(conn=Depends(db)):
+    return erp.status(conn)

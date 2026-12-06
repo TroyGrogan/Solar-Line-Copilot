@@ -41,7 +41,7 @@ def run(sim_host: str, sim_port: int, db_url: str, interval: float) -> None:
     client = ModbusTcpClient(sim_host, port=sim_port)
     tracker = Tracker()
     last_new = time.monotonic()
-    stale = False
+    stale = unassigned = False
     log.info("Polling %s:%d every %.1f s into %s", sim_host, sim_port, interval, conn.info.dbname)
 
     while True:
@@ -64,7 +64,13 @@ def run(sim_host: str, sim_port: int, db_url: str, interval: float) -> None:
             if stale:
                 log.info("Heartbeat moving again")
             last_new, stale = time.monotonic(), False
-            warnings = batch.warnings + store.save(conn, batch, store.open_work_order(conn, batch.ts))
+            order = store.open_work_order(conn)
+            if order is None and batch.steps and not unassigned:
+                log.warning("No open work order: modules are recorded without one. Is the ERP sync running?")
+                unassigned = True
+            elif order is not None:
+                unassigned = False
+            warnings = batch.warnings + store.save(conn, batch, order)
             for w in warnings:
                 log.warning(w)
             for c in batch.state_changes:

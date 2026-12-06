@@ -8,7 +8,7 @@ export default function ShiftReport({ shift }) {
   const [report, setReport] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-  const erp = useApi('/erp/status');
+  const erp = useApi('/erp/status', 10000);
 
   async function generate() {
     setBusy(true);
@@ -69,12 +69,16 @@ export default function ShiftReport({ shift }) {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span className="sl-title">ERP sync</span><StatusPill state={e.state} label={e.label} />
             </div>
-            <div className="sl-small sl-muted">{e.system} · behind an ERP interface</div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '6px 12px' }}>
-              <span className="sl-small sl-muted">Pulled</span><span className="sl-mono-sm">{e.work_order} · {e.ordered.toLocaleString('en-US')} × {e.product}</span>
-              <span className="sl-small sl-muted">Pushed</span><span className="sl-mono-sm">{e.pushed_finished.toLocaleString('en-US')} finished · {e.last_sync}</span>
-              <span className="sl-small sl-muted">Remaining</span><span className="sl-mono-sm">{e.ordered - e.pushed_finished}</span>
-            </div>
+            <div className="sl-small sl-muted">{e.system} · behind an ERP interface · synced {e.last_sync}</div>
+            {e.error && <div className="sl-small sl-fg-crit">{e.error}</div>}
+            {e.work_order ? (
+              <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '6px 12px' }}>
+                <span className="sl-small sl-muted">Pulled</span><span className="sl-mono-sm">{e.work_order} · {e.ordered.toLocaleString('en-US')} × {e.product}</span>
+                <span className="sl-small sl-muted">Finished</span><span className="sl-mono-sm">{e.finished.toLocaleString('en-US')} on the line</span>
+                <span className="sl-small sl-muted">Pushed</span><span className="sl-mono-sm">{e.pushed_finished.toLocaleString('en-US')} in the ERP</span>
+                <span className="sl-small sl-muted">Remaining</span><span className="sl-mono-sm">{Math.max(0, e.ordered - e.pushed_finished).toLocaleString('en-US')}</span>
+              </div>
+            ) : <div className="sl-small sl-muted">No open work order.</div>}
           </div>
         )}
       </aside>

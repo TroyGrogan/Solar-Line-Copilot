@@ -1,14 +1,10 @@
 """Write tracker batches to PostgreSQL."""
 
-from datetime import datetime
 from pathlib import Path
 
 import psycopg
 
 SCHEMA_SQL = Path(__file__).resolve().parents[2] / "db" / "schema.sql"
-
-DEFAULT_PRODUCT = "SLC-400M"
-DEFAULT_QUANTITY = 1500
 
 
 def apply_schema(conn: psycopg.Connection) -> None:
@@ -17,19 +13,10 @@ def apply_schema(conn: psycopg.Connection) -> None:
         conn.execute(SCHEMA_SQL.read_text())
 
 
-def open_work_order(conn: psycopg.Connection, ts: datetime) -> str:
-    """The oldest open work order. Seeds one if there is none: the ERP sync will own this later."""
+def open_work_order(conn: psycopg.Connection) -> str | None:
+    """The oldest open work order, or None when the ERP sync hasn't released one."""
     row = conn.execute("SELECT id FROM work_orders WHERE status = 'open' ORDER BY created_at, id LIMIT 1").fetchone()
-    if row:
-        return row[0]
-    with conn.transaction():
-        n = conn.execute("SELECT count(*) FROM work_orders").fetchone()[0] + 1
-        wo = f"WO-{ts:%y%m}-{n:03d}"
-        conn.execute(
-            "INSERT INTO work_orders (id, product, quantity, created_at) VALUES (%s, %s, %s, %s)",
-            (wo, DEFAULT_PRODUCT, DEFAULT_QUANTITY, ts),
-        )
-    return wo
+    return row[0] if row else None
 
 
 def save(conn: psycopg.Connection, batch, work_order: str | None) -> list[str]:

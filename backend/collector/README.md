@@ -16,7 +16,7 @@ Options (flag or env var): `--sim-host` `SIM_HOST` (localhost), `--sim-port` `SI
 | `readings` | station per poll: state, fault code, counters, platen temperature | trends, OEE counts |
 | `machine_states` | interval a station spent in one state (`started_at` → `ended_at`, open while it lasts) | availability, downtime by fault code |
 | `module_steps` | module × station: result, cycle time, laminator peak temperature, Pmax/Voc/Isc | traceability: a serial's path through the line |
-| `work_orders` | work order | linking modules to orders; the ERP sync will fill this |
+| `work_orders` | work order, pulled from the ERP by `backend/erp` | linking modules to orders |
 
 Tracing a reject back to its cause:
 
@@ -40,7 +40,7 @@ FROM module_steps WHERE serial = 'SN-000034' ORDER BY completed_at;
 - **States are intervals, not samples.** A change closes the open interval and opens a new one. A partial unique index allows only one open interval per station. A restarted collector re-reports every state, and repeating the current state is a no-op, so restarts don't split intervals.
 - **Staleness.** If the heartbeat register stops changing for 10 s, it logs that the data is stale and writes nothing until it moves again.
 - **Simulator restarts.** If `sim_time` goes backwards, the tracker starts over. A restarted simulator numbers serials from 1 again, so a serial that already has a step at that station is logged and skipped. Use the simulator's `--first-serial` to continue numbering.
-- **Work orders.** Until the ERP sync exists, the collector opens one placeholder order (`WO-yymm-001`, SLC-400M, 1500 modules) and assigns every module to the oldest open order.
+- **Work orders.** Each module goes to the oldest open work order. Orders come from the ERP sync (`backend/erp`). With none open, modules are recorded without one, and the collector warns once that the sync may not be running.
 - **Failures.** If the simulator or the database is unreachable, it retries every 2 s.
 
 Readings come in at one row per station per poll, so resolution is `interval × speed` simulated seconds. That's fine for trends; counts and states come from counters and intervals, not from sampling.

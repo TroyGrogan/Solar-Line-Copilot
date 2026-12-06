@@ -120,6 +120,32 @@ jobs:
       - run: pip install -r requirements.txt
       - run: pytest
 
+  erp:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: solar
+          POSTGRES_PASSWORD: solar
+          POSTGRES_DB: solar_line
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U solar" --health-interval 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://solar:solar@localhost:5432/solar_line
+    defaults:
+      run:
+        working-directory: backend/erp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: pytest
+
   web:
     runs-on: ubuntu-latest
     defaults:

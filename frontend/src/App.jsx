@@ -40,7 +40,7 @@ export default function App() {
   useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
 
   const health = useApi('/health', 5000);
-  const erp = useApi('/erp/status', 30000);
+  const erp = useApi('/erp/status', 10000);
   const openAlerts = useApi('/alerts?acknowledged=false', 5000);
   const shift = picked ?? health.data?.shift ?? 1;
 

@@ -1,14 +1,17 @@
 -- Solar Line Copilot schema. Safe to run repeatedly: the collector applies it on startup.
 -- All timestamps are the line's simulated time (the simulator's sim_time register), in UTC.
 
--- Work orders: what the line is building. The ERP sync fills this; until then the collector seeds one.
+-- Work orders: what the line is building, pulled from the ERP by erp.sync. The collector assigns
+-- each finished module to the oldest open order. created_at is the ERP's clock, not the line's.
 CREATE TABLE IF NOT EXISTS work_orders (
-    id          text PRIMARY KEY,                  -- e.g. WO-2412-031
+    id          text PRIMARY KEY,                  -- e.g. WO-2612-001
     product     text NOT NULL,                     -- e.g. SLC-400M
     quantity    integer NOT NULL CHECK (quantity > 0),
     status      text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'complete')),
     created_at  timestamptz NOT NULL
 );
+ALTER TABLE work_orders ADD COLUMN IF NOT EXISTS erp_id text;                              -- the ERP's internal id
+ALTER TABLE work_orders ADD COLUMN IF NOT EXISTS quantity_built integer NOT NULL DEFAULT 0;  -- as the ERP last reported it
 
 -- Time series: every station's counters and key reading at each poll.
 CREATE TABLE IF NOT EXISTS readings (
@@ -103,4 +106,13 @@ CREATE TABLE IF NOT EXISTS doc_specs (
     section       text,
     evidence      text NOT NULL,                   -- the source line the value was read from
     PRIMARY KEY (doc_id, model, param)
+);
+
+-- The ERP sync's last attempt: one row. Wall-clock times, since the ERP lives in real time.
+CREATE TABLE IF NOT EXISTS erp_sync (
+    id            integer PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+    system        text NOT NULL,                   -- which ERP, e.g. NetSuite-style mock
+    attempted_at  timestamptz NOT NULL,
+    synced_at     timestamptz,                     -- the last attempt that succeeded
+    error         text                             -- why the last attempt failed; NULL when it succeeded
 );
