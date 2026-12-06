@@ -54,6 +54,12 @@ psql -d postgres -c "CREATE ROLE solar LOGIN PASSWORD 'solar'" && createdb -O so
 for d in backend/simulator backend/collector backend/analytics backend/rag backend/erp backend/api; do (cd $d && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt); done
 ```
 
+Or install every service's packages at once into one `.venv` at the project root, from the root `requirements.txt`. If you do, activate that one (`source ../../.venv/bin/activate` from a service folder) instead of each service's own `.venv` in the commands below:
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+```
+
 ```bash
 cd frontend && npm install
 ```

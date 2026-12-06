@@ -1,0 +1,12 @@
+# Every Python dependency of every backend service, for one virtual environment at the project root:
+#
+#   python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+#
+# Each service keeps its own requirements.txt (its Docker image installs only that); this file just
+# includes them all, so the versions are pinned in one place per service and can't drift apart.
+-r backend/simulator/requirements.txt
+-r backend/collector/requirements.txt
+-r backend/analytics/requirements.txt
+-r backend/rag/requirements.txt
+-r backend/erp/requirements.txt
+-r backend/api/requirements.txt
