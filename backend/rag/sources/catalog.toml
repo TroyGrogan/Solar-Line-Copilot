@@ -1,0 +1,61 @@
+# The document library: what each source file is. Ingestion reads only what's listed here.
+# `pages` picks a page range out of a PDF (1-based, inclusive), so one file can hold several documents.
+# `origin`: public = a manufacturer's published datasheet; internal = written for the simulated plant.
+
+[[document]]
+id = "slc-400m"
+title = "SLC-400M datasheet"
+type = "datasheet"
+origin = "internal"
+file = "internal/slc-400m-datasheet.md"
+summary = "Our line's product: 400 W mono PERC module built on Line 1"
+
+[[document]]
+id = "sop-lam-002"
+title = "SOP-LAM-002 Laminator operation"
+type = "sop"
+origin = "internal"
+file = "internal/sop-lam-002.md"
+summary = "Platen limits, the over-temperature interlock, and what to do on a platen alert"
+
+[[document]]
+id = "sop-ivt-001"
+title = "SOP-IVT-001 IV test and binning"
+type = "sop"
+origin = "internal"
+file = "internal/sop-ivt-001.md"
+summary = "Flash test, pass/reject limits, power bins and re-test of held modules"
+
+[[document]]
+id = "rec-alpha-pure-rx"
+title = "REC Alpha Pure-RX datasheet"
+type = "datasheet"
+origin = "public"
+file = "datasheets/rec-alpha-pure-rx.pdf"
+summary = "REC heterojunction module, 460–485 W"
+
+[[document]]
+id = "tesla-tsp-415-420"
+title = "Tesla Solar Panel TSP-415/420 datasheet"
+type = "datasheet"
+origin = "public"
+file = "datasheets/tesla-tsp-415-420.pdf"
+summary = "Tesla residential module, 415–420 W"
+
+[[document]]
+id = "csi-topbihiku7"
+title = "Canadian Solar TOPBiHiKu7 CS7N-TB-AG datasheet"
+type = "datasheet"
+origin = "public"
+file = "datasheets/utility-module-and-tracker.pdf"
+pages = [2, 3]
+summary = "Utility-scale bifacial TOPCon module, 685–715 W"
+
+[[document]]
+id = "gamechange-genius-tracker-1p"
+title = "GameChange Genius Tracker 1P datasheet"
+type = "datasheet"
+origin = "public"
+file = "datasheets/utility-module-and-tracker.pdf"
+pages = [5, 6]
+summary = "Single-axis solar tracker; talks Modbus TCP to SCADA"

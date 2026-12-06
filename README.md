@@ -1,1 +1,128 @@
-# Solar-Line-Copilot
+# Solar Line Copilot
+
+A simulated solar module production line streams machine data over Modbus. Python collects it into PostgreSQL, computes OEE and quality alerts, traces every module by serial number, and syncs with a mock ERP. An AI agent answers questions using live line data plus RAG over datasheets and SOPs.
+
+> **Status: everything but the ERP is live.** The simulated line flows through the collector and analytics into the API and UI: OEE, station status, alerts, module traces and the shift report are real. The Documents screen searches real datasheets and SOPs. Ask Copilot runs an agent (Claude or OpenAI) that answers by calling tools over the line data and documents, and writes the shift report's actions for the next shift. The ERP panel is still sample data (`backend/api/app/sample_data.py`) until `erp/` is built.
+
+## Architecture
+
+```
+Line simulator ──Modbus TCP──▶ Collector ──writes──▶ PostgreSQL ◀──sync──▶ Mock ERP
+ (3 stations)                 (polls registers)      ▲        ▲
+                                                     │        │
+                         Datasheets, SOPs ──RAG──▶ AI agent + API ◀── Analytics
+                                                   (FastAPI)          (OEE, alerts, anomaly)
+                                                        │
+                                                        ▼
+                                                     Web UI (React)
+```
+
+| Folder | Part | Status |
+|---|---|---|
+| `backend/simulator/` | Stringer, laminator, IV tester exposed as Modbus TCP registers (`pymodbus`) | **done**: faults, drift, interlock, register map |
+| `backend/collector/` | Polls registers, writes readings, machine states, module steps, work orders to PostgreSQL | **done**: traceability, state intervals, gap and staleness warnings |
+| `backend/analytics/` | OEE = Availability × Performance × Quality, rule alerts, anomaly detection | **done**: shift OEE with downtime reasons, alert worker, rolling z-score |
+| `backend/rag/` | Datasheet + SOP ingestion, spec extraction, retrieval | **done**: 7 documents, 108 specs with source lines, BM25 retrieval (hit@3 13/14 on its eval) |
+| `backend/api/` | FastAPI: `/oee`, `/stations`, `/modules/{serial}/trace`, `/alerts`, `/documents`, `/ask`, shift report; the agent | **done**: agent with 4 tools over Anthropic or OpenAI ([how it works](backend/api/README.md)) |
+| `backend/erp/` | NetSuite-style mock REST service and sync job | to build (Dec 11) |
+| `frontend/` | Operator UI: Overview, Ask Copilot, Module trace, Alerts, Documents, Shift report | **live** |
+
+## Run it
+
+### With Docker
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
+Open http://localhost:5173. The API docs are at http://localhost:8000/docs.
+
+The UI follows the line's own clock, which runs ahead of the wall clock when the simulator is sped up (10× in Docker): "2nd shift" means the line's most recent 14:00–22:00. The shift selector picks the most recent 1st, 2nd or 3rd shift. Set `PLANT_TZ` in `.env` for the plant's time zone.
+
+### Without Docker
+
+Needs Python 3.12+, Node 20+ and a local PostgreSQL. Run each service in its own terminal, starting from the project root.
+
+One-time setup:
+
+```bash
+psql -d postgres -c "CREATE ROLE solar LOGIN PASSWORD 'solar'" && createdb -O solar solar_line
+```
+
+```bash
+for d in backend/simulator backend/collector backend/analytics backend/rag backend/api; do (cd $d && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt); done
+```
+
+```bash
+cd frontend && npm install
+```
+
+Then, one per terminal:
+
+```bash
+cd backend/simulator && source .venv/bin/activate && python -m sim.server --speed 10
+```
+
+```bash
+cd backend/collector && source .venv/bin/activate && PYTHONPATH=../simulator python -m collector.main
+```
+
+```bash
+cd backend/analytics && source .venv/bin/activate && PYTHONPATH=../simulator python -m analytics.main
+```
+
+Load the documents once (and again whenever `backend/rag/sources/` changes):
+
+```bash
+cd backend/rag && .venv/bin/python -m rag.ingest
+```
+
+```bash
+cd backend/api && source .venv/bin/activate && PYTHONPATH=../analytics:../simulator:../rag uvicorn app.main:app --reload
+```
+
+For a shift's OEE, downtime and alerts on the command line: `cd backend/analytics && PYTHONPATH=../simulator .venv/bin/python -m analytics.report`.
+
+```bash
+cd frontend && npm run dev
+```
+
+## Tests
+
+```bash
+cd backend/api && TEST_DATABASE_URL=postgresql://solar:solar@localhost:5432/solar_line .venv/bin/pytest
+```
+
+```bash
+cd backend/simulator && .venv/bin/pytest
+```
+
+```bash
+cd backend/collector && TEST_DATABASE_URL=postgresql://solar:solar@localhost:5432/solar_line .venv/bin/pytest
+```
+
+```bash
+cd backend/analytics && TEST_DATABASE_URL=postgresql://solar:solar@localhost:5432/solar_line .venv/bin/pytest
+```
+
+```bash
+cd backend/rag && TEST_DATABASE_URL=postgresql://solar:solar@localhost:5432/solar_line .venv/bin/pytest
+```
+
+Without `TEST_DATABASE_URL` the database tests are skipped.
+
+CI runs the API, simulator, collector, analytics and RAG tests (all but the simulator's with a Postgres service) and the frontend build on every push (`.github/workflows/ci.yml`).
+
+## API keys
+
+The agent supports both the Anthropic and OpenAI APIs; Ask Copilot picks the provider, model and effort per question. Without a key, `/ask` says which one is missing, and the rest of the app works as before.
+
+- **Docker:** put `ANTHROPIC_API_KEY` (and `OPENAI_API_KEY` for OpenAI) in `.env`. It's never committed; see `.gitignore`.
+- **Without Docker:** run `ant auth login` once, or `export ANTHROPIC_API_KEY=...` in the API's terminal before starting it.
+
+Set a monthly spend limit on each provider's console.
+
+## Design
+
+The UI follows the Solar Line Copilot design system: tokens in `frontend/src/styles/tokens.css`, components in `frontend/src/components/`. Gray means normal and color means news: amber for warnings, red-orange for faults, blue only for actions and the copilot.

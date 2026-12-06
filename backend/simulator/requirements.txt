@@ -1,0 +1,2 @@
+pymodbus==3.16.2
+pytest==8.3.4

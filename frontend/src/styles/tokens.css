@@ -1,0 +1,74 @@
+/* Solar Line Copilot design tokens. Source of truth: the design system tokens.json. */
+
+:root,
+[data-theme="dark"] {
+  --bg: #0e1115;
+  --surface: #151a20;
+  --surface-raised: #1c222a;
+  --surface-sunken: #0a0d10;
+  --line: #262e37;
+  --line-strong: #636e7b;
+  --ink: #e6ebf0;
+  --ink-muted: #9ba7b4;
+  --ink-faint: #808c99;
+  --cell: #5ea8ff;
+  --cell-soft: #15263b;
+  --on-cell: #06121f;
+  --ok: #3fc9b4;
+  --ok-soft: #0f2a27;
+  --sun: #f2b33d;
+  --sun-fill: #f2b33d;
+  --sun-soft: #2e2410;
+  --on-sun: #1d1405;
+  --crit: #ff7a66;
+  --crit-soft: #341a16;
+  --on-crit: #1f0905;
+  --focus: #9cc8ff;
+  --data-1: var(--cell);
+  --data-2: #b59cff;
+  --data-3: #d8c08a;
+  --shadow-pop: 0 8px 24px rgba(0,0,0,0.5);
+}
+
+[data-theme="light"] {
+  --bg: #f2f4f7;
+  --surface: #ffffff;
+  --surface-raised: #f7f8fa;
+  --surface-sunken: #eceff3;
+  --line: #dde2e8;
+  --line-strong: #7b8693;
+  --ink: #12171d;
+  --ink-muted: #4c5865;
+  --ink-faint: #5f6b78;
+  --cell: #1f5fc0;
+  --cell-soft: #e4eefc;
+  --on-cell: #ffffff;
+  --ok: #0a7566;
+  --ok-soft: #dcf3ef;
+  --sun: #8f5b00;
+  --sun-fill: #f0a92a;
+  --sun-soft: #fbf0d9;
+  --on-sun: #ffffff;
+  --crit: #bd3420;
+  --crit-soft: #fbe4df;
+  --on-crit: #ffffff;
+  --focus: #1f5fc0;
+  --data-2: #6a4fcf;
+  --data-3: #7d6420;
+  --shadow-pop: 0 8px 24px rgba(18,23,29,0.12);
+}
+
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --radius-sm: 3px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --font-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}

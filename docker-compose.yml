@@ -1,0 +1,82 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ./backend               # reuses analytics/, rag/ (search), simulator/sim and db/schema.sql
+      dockerfile: api/Dockerfile
+    env_file: .env
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build: ./frontend
+    environment:
+      API_URL: http://api:8000
+    ports:
+      - "5173:5173"
+    depends_on:
+      - api
+
+  simulator:
+    build: ./backend/simulator
+    environment:
+      SIM_SPEED: 10   # 10 simulated seconds per real second; a shift passes in 48 min
+    ports:
+      - "5020:5020"
+
+  collector:
+    build:
+      context: ./backend               # reuses simulator/sim and db/schema.sql
+      dockerfile: collector/Dockerfile
+    env_file: .env
+    environment:
+      SIM_HOST: simulator
+      POLL_S: 1
+    restart: unless-stopped            # if the database connection drops, start over
+    depends_on:
+      db:
+        condition: service_healthy
+      simulator:
+        condition: service_started
+
+  analytics:
+    build:
+      context: ./backend               # reuses simulator/sim (fault names) and db/schema.sql
+      dockerfile: analytics/Dockerfile
+    env_file: .env
+    restart: unless-stopped            # a restart replays recent data, so it's always safe
+    depends_on:
+      db:
+        condition: service_healthy
+
+  rag:                                 # loads the document library once, then exits
+    build:
+      context: ./backend               # reuses db/schema.sql
+      dockerfile: rag/Dockerfile
+    env_file: .env
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Added as each part is built:
+  # erp:        build: ./backend/erp         (mock NetSuite-style REST)
+
+volumes:
+  pgdata:
