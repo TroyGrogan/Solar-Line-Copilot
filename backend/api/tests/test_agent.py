@@ -138,25 +138,115 @@ def test_anthropic_haiku_has_no_server_fallback():
     assert "fallbacks" not in fake.sent[0] and "betas" not in fake.sent[0]
 
 
-def test_openai_request_shape():
-    def tool_call(id, args):
-        return NS(id=id, type="function", function=NS(name="trace_module", arguments=args))
-    msg = NS(content=None, refusal=None, tool_calls=[tool_call("c1", '{"serial": "SN-000001"}'), tool_call("c2", "{bad")])
-    sent = []
-    def create(**kw):
-        sent.append({**kw, "messages": list(kw["messages"])})
-        return NS(choices=[NS(message=msg, finish_reason="tool_calls")], model="gpt-5")
-    fake = NS(chat=NS(completions=NS(create=create)))
+class FakeOpenAI:
+    def __init__(self, *replies):
+        self.sent, self.replies = [], list(replies)
+        self.responses = NS(create=self.create)
 
-    chat = OpenAIChat("gpt-5", "low", "SYS", tools.SPECS, [{"type": "text", "text": "q"}, {"type": "text", "text": "clock"}], client=fake)
+    def create(self, **kw):
+        self.sent.append({**kw, "input": list(kw["input"])})
+        return self.replies.pop(0)
+
+
+def openai_response(*output, status="completed", cut=None):
+    return NS(output=list(output), status=status, model="gpt-5.6-luna",
+              incomplete_details=NS(reason=cut) if cut else None)
+
+
+def message(*parts):
+    return NS(type="message", content=list(parts))
+
+
+def test_openai_request_shape():
+    reasoning = NS(type="reasoning", id="rs_1")
+    calls = [NS(type="function_call", call_id="c1", name="trace_module", arguments='{"serial": "SN-000001"}'),
+             NS(type="function_call", call_id="c2", name="trace_module", arguments="{bad")]
+    fake = FakeOpenAI(openai_response(reasoning, *calls),
+                      openai_response(message(NS(type="output_text", text="Done [1]."))))
+    question = [{"type": "text", "text": "q"}, {"type": "text", "text": "clock"}]
+    chat = OpenAIChat("gpt-5.6-luna", "low", "SYS", tools.SPECS, question, client=fake)
+
     reply = chat.send()
     assert [c.args for c in reply.calls] == [{"serial": "SN-000001"}, None] and reply.stop == "tools"
     chat.add_results([(reply.calls[0], "{}", False), (reply.calls[1], "bad JSON", True)])
+    assert chat.send().text == "Done [1]."
 
-    kw = sent[0]
-    assert kw["reasoning_effort"] == "low"
-    assert kw["messages"] == [{"role": "system", "content": "SYS"}, {"role": "user", "content": "q\n\nclock"}]
-    assert kw["tools"][0]["function"]["name"] == "get_oee"
-    assert chat.messages[2]["tool_calls"][1]["function"]["arguments"] == "{bad"
-    assert chat.messages[3:] == [{"role": "tool", "tool_call_id": "c1", "content": "{}"},
-                                 {"role": "tool", "tool_call_id": "c2", "content": "Error: bad JSON"}]
+    first, second = fake.sent
+    assert first["reasoning"] == {"effort": "low"} and first["instructions"] == "SYS"
+    assert first["input"] == [{"role": "user", "content": "q\n\nclock"}]
+    assert first["tools"][0] == {"type": "function", "name": "get_oee", "description": tools.SPECS[0]["description"],
+                                 "parameters": tools.SPECS[0]["input_schema"], "strict": False}
+    # The reasoning and calls go back unchanged, then one output per call.
+    assert second["input"][1:] == [reasoning, *calls,
+                                   {"type": "function_call_output", "call_id": "c1", "output": "{}"},
+                                   {"type": "function_call_output", "call_id": "c2", "output": "Error: bad JSON"}]
+
+
+@pytest.mark.parametrize("response, stop", [
+    (openai_response(message(NS(type="refusal", refusal="I can't help with that."))), "refused"),
+    (openai_response(message(NS(type="output_text", text="Partial"))), "done"),
+    (openai_response(message(NS(type="output_text", text="Partial")), status="incomplete", cut="max_output_tokens"),
+     "truncated"),
+    (openai_response(status="incomplete", cut="content_filter"), "refused"),
+])
+def test_openai_stop_reasons(response, stop):
+    chat = OpenAIChat("gpt-5", "low", "SYS", tools.SPECS, [{"type": "text", "text": "q"}], client=FakeOpenAI(response))
+    assert chat.send().stop == stop
+
+
+def test_an_account_without_credits_says_so():
+    import httpx
+    import openai
+
+    from app.providers import _api_error
+
+    def rate_limited(code):
+        response = httpx.Response(429, request=httpx.Request("POST", "https://api.openai.com/v1/chat/completions"))
+        return openai.RateLimitError("429", response=response, body={"code": code, "message": "..."})
+
+    no_credits = _api_error("OpenAI", openai, rate_limited("credit_balance_exhausted"))
+    assert (no_credits.status, "no credits" in no_credits.message) == (402, True)
+    busy = _api_error("OpenAI", openai, rate_limited("rate_limit_exceeded"))
+    assert (busy.status, "Try again" in busy.message) == (429, True)
+
+
+@pytest.fixture
+def keys(monkeypatch, tmp_path):
+    """Set exactly the given API keys, with no `ant auth login` profile."""
+    monkeypatch.setattr("pathlib.Path.home", lambda: tmp_path)
+
+    def set_keys(*names):
+        for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "OPENAI_API_KEY"):
+            monkeypatch.delenv(name, raising=False)
+        for name in names:
+            monkeypatch.setenv(name, "test-key")
+    return set_keys
+
+
+@pytest.mark.parametrize("names, provider", [
+    (["ANTHROPIC_API_KEY"], "anthropic"),
+    (["OPENAI_API_KEY"], "openai"),
+    (["ANTHROPIC_API_KEY", "OPENAI_API_KEY"], "anthropic"),
+    ([], "anthropic"),  # neither: /ask says Anthropic isn't set up
+])
+def test_the_default_provider_is_the_one_with_a_key(keys, names, provider):
+    from app import agent
+    keys(*names)
+    assert agent.default()["provider"] == provider
+    assert agent.default()["model"] == agent.DEFAULT_MODEL[provider]
+
+
+def test_ask_and_the_shift_report_use_the_default_provider(client, script, keys):
+    keys("OPENAI_API_KEY")
+    assert client.get("/providers").json() == {
+        "default": {"provider": "openai", "model": "gpt-5.6-luna", "effort": "low"},
+        "configured": {"anthropic": False, "openai": True}}
+
+    chat = script(done("OEE was 80% [1]."))
+    client.post("/ask", json={"question": "How did 1st shift go?"})
+    assert (chat.opened["provider"], chat.opened["model"]) == ("openai", "gpt-5.6-luna")
+    client.post("/reports/shift", params={"shift": 1})
+    assert chat.opened["provider"] == "openai"
+
+    client.post("/ask", json={"question": "And now?", "provider": "anthropic"})  # a provider picked in the UI wins
+    assert (chat.opened["provider"], chat.opened["model"]) == ("anthropic", "claude-haiku-5-5")

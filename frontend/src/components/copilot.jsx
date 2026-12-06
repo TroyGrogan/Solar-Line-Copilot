@@ -61,8 +61,9 @@ export function ChatMessage({ role, meta, tools = [], citations = [], children }
 }
 
 export const MODELS = {
-  anthropic: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'],
-  openai: ['gpt-5', 'gpt-5-mini'],
+  // The first model is the default when switching provider.
+  anthropic: ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5'],
+  openai: ['gpt-5.6-luna', 'gpt-5.5', 'gpt-5', 'gpt-5-mini'],
 };
 
 // Controlled: value = { provider, model, effort }. Effort sets how much the model reasons before

@@ -1,6 +1,9 @@
 # secrets
 .env
 
+# the mock ERP's data when run locally
+erp-data.json
+
 # python
 __pycache__/
 *.pyc
