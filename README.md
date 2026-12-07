@@ -28,16 +28,8 @@ A simulated solar module production line streams machine data over Modbus. Pytho
 
 ## Architecture
 
-```
-Line simulator ──Modbus TCP──▶ Collector ──writes──▶ PostgreSQL ◀──sync──▶ Mock ERP
- (3 stations)                 (polls registers)      ▲        ▲
-                                                     │        │
-                         Datasheets, SOPs ──RAG──▶ AI agent + API ◀── Analytics
-                                                   (FastAPI)          (OEE, alerts, anomaly)
-                                                        │
-                                                        ▼
-                                                     Web UI (React)
-```
+<img width="1620" height="880" alt="architecture" src="https://github.com/user-attachments/assets/97aa8a12-ecbc-4f18-a6b2-af8fc948e840" />
+
 
 | Folder | Part | Status |
 |---|---|---|
