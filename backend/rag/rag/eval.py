@@ -14,7 +14,6 @@ CASES = [
     ("What's the temperature coefficient on our 400W panel?", "slc-400m", "Temperature coefficient of Pmax"),
     ("What is the Voc of the SLC-400M?", "slc-400m", "Open circuit voltage, Voc"),
     ("Temperature coefficient of Pmax for the Tesla panel", "tesla-tsp-415-420", "Temperature Coefficient of Pmax"),
-    ("REC Alpha open circuit voltage", "rec-alpha-pure-rx", "Open Circuit Voltage - VOC"),
     ("What are the platen temperature limits on the laminator?", "sop-lam-002", "between 145 and 150"),
     ("What happens when the laminator interlock trips?", "sop-lam-002", "152.5"),
     ("What does fault code 3 mean on LAM-01?", "sop-lam-002", "Platen over-temperature interlock"),

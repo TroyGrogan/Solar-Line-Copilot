@@ -51,6 +51,8 @@ def _api_error(provider: str, sdk, e: Exception) -> ProviderError:
     if isinstance(e, sdk.NotFoundError):
         return ProviderError(400, f"{provider} doesn't know that model.")
     if isinstance(e, sdk.RateLimitError):
+        if getattr(e, "code", None) in ("insufficient_quota", "credit_balance_exhausted"):  # OpenAI: waiting won't help
+            return ProviderError(402, f"{provider} account has no credits left. Add credits in its billing settings.")
         return ProviderError(429, f"{provider} rate limit or spend limit reached. Try again shortly.")
     if isinstance(e, sdk.BadRequestError):
         return ProviderError(400, f"{provider} rejected the request: {e.message}")
@@ -63,12 +65,18 @@ def _api_error(provider: str, sdk, e: Exception) -> ProviderError:
     raise e
 
 
+def configured(provider: str) -> bool:
+    """Whether this provider has credentials to try."""
+    if provider == "anthropic":  # ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN, or a profile from `ant auth login`
+        return bool(os.getenv("ANTHROPIC_API_KEY") or os.getenv("ANTHROPIC_AUTH_TOKEN")
+                    or (Path.home() / ".config" / "anthropic").exists())
+    return bool(os.getenv("OPENAI_API_KEY"))
+
+
 class AnthropicChat:
     def __init__(self, model: str, effort: str, system: str, tools: list[dict], question: list[dict], client=None):
         if client is None:
-            # Credentials: ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN, or a profile from `ant auth login`.
-            if not (os.getenv("ANTHROPIC_API_KEY") or os.getenv("ANTHROPIC_AUTH_TOKEN")
-                    or (Path.home() / ".config" / "anthropic").exists()):
+            if not configured("anthropic"):
                 raise ProviderError(503, "Anthropic isn't set up: put ANTHROPIC_API_KEY in .env (or run `ant auth login`).")
             client = anthropic.Anthropic(timeout=TIMEOUT_S)
         self.client, self.model, self.effort, self.system = client, model, effort, system
@@ -99,47 +107,56 @@ class AnthropicChat:
 
 
 class OpenAIChat:
+    """The Responses API: newer models (gpt-5.5 and later) only take tools with a reasoning effort here."""
+
     def __init__(self, model: str, effort: str, system: str, tools: list[dict], question: list[dict], client=None):
         if client is None:
-            if not os.getenv("OPENAI_API_KEY"):
+            if not configured("openai"):
                 raise ProviderError(503, "OpenAI isn't set up: put OPENAI_API_KEY in .env.")
             client = openai.OpenAI(timeout=TIMEOUT_S)
-        self.client, self.model, self.effort = client, model, effort
-        self.tools = [{"type": "function", "function": {"name": t["name"], "description": t["description"],
-                                                        "parameters": t["input_schema"]}} for t in tools]
+        self.client, self.model, self.effort, self.system = client, model, effort, system
+        # Not strict: strict mode can't express optional arguments (shift, severity, k). tools.run checks them.
+        self.tools = [{"type": "function", "name": t["name"], "description": t["description"],
+                       "parameters": t["input_schema"], "strict": False} for t in tools]
         text = "\n\n".join(block["text"] for block in question)
-        self.messages = [{"role": "system", "content": system}, {"role": "user", "content": text}]
+        self.input = [{"role": "user", "content": text}]
 
     def send(self) -> Reply:
         try:
-            r = self.client.chat.completions.create(model=self.model, messages=self.messages, tools=self.tools,
-                                                    reasoning_effort=self.effort, max_completion_tokens=MAX_TOKENS)
+            r = self.client.responses.create(model=self.model, instructions=self.system, input=self.input,
+                                             tools=self.tools, reasoning={"effort": self.effort},
+                                             max_output_tokens=MAX_TOKENS)
         except openai.APIError as e:
             raise _api_error("OpenAI", openai, e) from None
-        choice = r.choices[0]
-        msg = choice.message
-        calls = []
-        for tc in msg.tool_calls or []:
-            try:
-                args = json.loads(tc.function.arguments or "{}")
-            except json.JSONDecodeError:
-                args = None
-            calls.append(Call(tc.id, tc.function.name, args if isinstance(args, dict) else None))
-        turn = {"role": "assistant", "content": msg.content or ""}
-        if msg.tool_calls:
-            turn["tool_calls"] = [{"id": tc.id, "type": "function",
-                                   "function": {"name": tc.function.name, "arguments": tc.function.arguments}}
-                                  for tc in msg.tool_calls]
-        self.messages.append(turn)
-        if msg.refusal or choice.finish_reason == "content_filter":
+        # Append the output unchanged: reasoning items go back alongside the calls they led to.
+        self.input += r.output
+        text, calls, refused = [], [], False
+        for item in r.output:
+            if item.type == "function_call":
+                try:
+                    args = json.loads(item.arguments or "{}")
+                except json.JSONDecodeError:
+                    args = None
+                calls.append(Call(item.call_id, item.name, args if isinstance(args, dict) else None))
+            elif item.type == "message":
+                for part in item.content:
+                    if part.type == "output_text":
+                        text.append(part.text)
+                    elif part.type == "refusal":
+                        refused = True
+        cut = r.incomplete_details.reason if r.status == "incomplete" and r.incomplete_details else None
+        if refused or cut == "content_filter":
             stop = "refused"
+        elif cut == "max_output_tokens":
+            stop = "truncated"
         else:
-            stop = {"tool_calls": "tools", "stop": "done", "length": "truncated"}.get(choice.finish_reason, "done")
-        return Reply(msg.content or "", calls, stop, r.model)
+            stop = "tools" if calls else "done"
+        return Reply("".join(text), calls, stop, r.model)
 
     def add_results(self, results: list[tuple[Call, str, bool]]) -> None:
-        for call, content, error in results:  # OpenAI has no error flag: say it in the content
-            self.messages.append({"role": "tool", "tool_call_id": call.id, "content": f"Error: {content}" if error else content})
+        for call, content, error in results:  # OpenAI has no error flag: say it in the output
+            self.input.append({"type": "function_call_output", "call_id": call.id,
+                               "output": f"Error: {content}" if error else content})
 
 
 def open_chat(provider: str, model: str, effort: str, system: str, tools: list[dict], question: list[dict]):

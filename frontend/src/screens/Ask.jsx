@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { post } from '../api.js';
+import { post, useApi } from '../api.js';
 import { Button } from '../components/controls.jsx';
 import { ChatMessage, Markdown, ModelPicker } from '../components/copilot.jsx';
 import { DEMO_QUESTIONS } from './Overview.jsx';
@@ -7,7 +7,10 @@ import { DEMO_QUESTIONS } from './Overview.jsx';
 export default function Ask({ query, chat, setChat }) {
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
-  const [model, setModel] = useState({ provider: 'anthropic', model: 'claude-opus-5-5', effort: 'medium' });
+  // Until you pick one, the API's default applies: the provider that has a key in .env.
+  const defaults = useApi('/providers', 10000);  // re-checked: the API may still be starting when the page loads
+  const [picked, setModel] = useState(null);
+  const model = picked ?? defaults.data?.default ?? { provider: 'anthropic', model: 'claude-haiku-5-5', effort: 'low' };
   const asked = useRef(false);
   const end = useRef(null);
 
@@ -18,7 +21,7 @@ export default function Ask({ query, chat, setChat }) {
     setBusy(true);
     setChat((c) => [...c, { role: 'user', text: q }]);
     try {
-      const res = await post('/ask', { question: q, ...model });
+      const res = await post('/ask', { question: q, ...picked });
       setChat((c) => [...c, { role: 'agent', ...res }]);
     } catch (e) {
       setChat((c) => [...c, { role: 'agent', answer: `The request failed: ${e.message}`, tool_calls: [], citations: [], error: true }]);

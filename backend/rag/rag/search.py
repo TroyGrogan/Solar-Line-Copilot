@@ -20,6 +20,7 @@ should that the their there these this to we what when where which who why will 
 SAME = {"temperature": "temp", "coefficient": "coeff", "coeffs": "coeff", "coef": "coeff",
         "vmpp": "vmp", "impp": "imp", "pmpp": "pmax", "watt": "w", "watts": "w", "wp": "w",
         "panel": "module"}
+IRRADIANCE = re.compile(r"\bw\s*/\s*m(?:²|2|\?)?|\bwim\b\??")  # also as OCR reads it: "W/m?", "Wim"
 SUFFIXES = ("ational", "ation", "ating", "ated", "ity", "ing", "ers", "er", "ed", "es", "s")
 
 
@@ -41,7 +42,8 @@ def stem(t: str) -> str:
 def tokens(text: str) -> list[str]:
     """Lowercase words and numbers. '400W' -> 400, w; 'SLC-400M' -> slc, 400, m; endings folded."""
     out = []
-    for t in re.findall(r"[a-z]+|\d+(?:\.\d+)?", text.lower()):
+    text = IRRADIANCE.sub(" irradiance ", text.lower())  # "400 W/m²" is light on the module, not "400 W"
+    for t in re.findall(r"[a-z]+|\d+(?:\.\d+)?", text):
         if t not in STOPWORDS:
             t = stem(SAME.get(t, t))
             out.append(SAME.get(t, t))

@@ -5,10 +5,12 @@ rule that misses says nothing rather than guessing. Every value is checked again
 what's physically plausible for a crystalline module before it's kept.
 
 Three shapes cover the library:
-  label rows     "Open Circuit Voltage - VOC (V) 65.7 65.7 65.7 ..."   one column per power class
+  label rows     "Open Circuit Voltage - VOC (V) 65.7 65.7 65.7 ..."   one column per power class,
+                 or two (STC, NMOT) when a "STC/NMOT" row says so
   model rows     "CS7N-685TB-AG 685 W 39.4 V 17.39 A 47.3 V 18.34 A 22.1%"
   coefficients   "Temperature Coefficient (Pmax) -0.29 % / °C"         one per datasheet
 The first occurrence wins, so STC tables (always printed first) beat NMOT ones.
+For a page read by OCR, a value is kept only if the page's second reading gives it too.
 """
 
 import re
@@ -32,11 +34,13 @@ LABELS = [
     ("efficiency", r"\befficiency\b"),
 ]
 NUMBER = r"[-+−]?\d+(?:\.\d+)?"
+CELL = r"[-+−]?\d[\d.,]*+"  # a table cell as printed or as OCR read it ("464.", "39,90"); possessive, or long digit runs backtrack forever
 # A label, then only numbers (with optional unit or ≥) to the end of the line.
-LABEL_ROW = re.compile(rf"^(?P<label>[^\d|]*?(?:\([^)]*\))?)\s*\|?\s*(?P<values>(?:≥?\s*{NUMBER}\s*(?:W|V|A|%)?\s*)+)$")
+LABEL_ROW = re.compile(rf"^(?P<label>[^\d|]*?(?:\([^)]*\))?)\s*\|?\s*(?P<values>(?:≥?\s*{CELL}\s*(?:W|V|A|%)?\s*)+)$")
 MODEL_ROW = re.compile(rf"^(?P<model>[A-Z]{{2,}}[A-Z0-9]*-[A-Z0-9-]+)\s+(?P<values>(?:{NUMBER}\s*(?:W|V|A|%)\s*){{5,}})$")
-MODEL_NAMES = re.compile(r"^model(?: number)?\s+(.+)$", re.I)
-COEFF = re.compile(rf"({NUMBER})\s*%\s*/\s*°?\s*C")
+MODEL_NAMES = re.compile(r"^(?:model(?: number)?|module type)\s+(.+)$", re.I)
+STC_NMOT = re.compile(r"^STC\s*/\s*NMOT\b", re.I)  # each power class has an STC and an NMOT column
+COEFF = re.compile(r"([-+−]?\d+(?:[.,]\d+)?)\s*%\s*/\s*[°'’]?\s*C")  # OCR reads "°" as "'" or not at all
 
 
 @dataclass
@@ -51,12 +55,17 @@ class Spec:
 
 
 def _num(s: str) -> float:
-    return float(s.replace("−", "-"))
+    return float(s.replace("−", "-").replace(",", "."))
 
 
-def _plausible(param: str, value: float) -> bool:
+def _cell(s: str) -> float | None:
+    """A cell's number, or None if it's malformed: it still holds its column."""
+    return _num(s) if re.fullmatch(r"[-+−]?\d+(?:[.,]\d+)?", s) else None
+
+
+def _plausible(param: str, value: float | None) -> bool:
     lo, hi = PLAUSIBLE[param]
-    return lo <= value <= hi
+    return value is not None and lo <= value <= hi
 
 
 def coefficients(parts: list[Part]) -> list[Spec]:
@@ -85,25 +94,33 @@ def _param(label: str) -> str | None:
 
 def label_rows(parts: list[Part]) -> list[Spec]:
     """Tables with one column per power class. The Pmax row says how many classes there are."""
-    rows, names = {}, None
+    rows, names, paired = {}, None, False
     for part in parts:
         for line in part.lines:
             if names is None and (m := MODEL_NAMES.match(line)):
-                names = m.group(1).split()
+                names = [n for n in (re.sub(r"^\W+|\W+$", "", n) for n in m.group(1).split()) if n]  # OCR strays: "~=HNM7-…", ">"
+            paired = paired or bool(STC_NMOT.match(line))
             m = LABEL_ROW.match(line)
             if not m or not (param := _param(m.group("label"))) or param in rows:
                 continue
-            values = [_num(v) for v in re.findall(NUMBER, m.group("values"))]
+            values = [_cell(v) for v in re.findall(CELL, m.group("values"))]
             rows[param] = (values, part, line)
     if "pmax" not in rows:
         return []
-    pmax = rows["pmax"][0]
-    n = next((i for i, v in enumerate(pmax) if not _plausible("pmax", v)), len(pmax))  # REC pads with "0 0 0 0"
+    pmax = rows["pmax"][0][::2] if paired else rows["pmax"][0]
+    n = next((i for i, v in enumerate(pmax) if not _plausible("pmax", v)), len(pmax))  # a sheet may pad with "0 0 0 0"
     if not n:
         return []
     models = names if names and len(names) == n else [f"{v:g} W" for v in pmax[:n]]
     specs = []
     for param, (values, part, line) in rows.items():
+        if paired:  # STC values are every other column; a row printed for STC only has one per class
+            if len(values) == 2 * n:
+                # NMOT (less light, hotter cells) is always below STC; a row that says otherwise has a misprint
+                values = [stc if nmot is None or stc is None or stc > nmot else None
+                          for stc, nmot in zip(values[::2], values[1::2])]
+            elif len(values) != n:
+                continue  # a number lost or split: the columns no longer line up
         if len(values) < n:
             continue
         for model, value in zip(models, values[:n]):
@@ -136,5 +153,14 @@ def model_rows(parts: list[Part]) -> list[Spec]:
     return specs
 
 
-def extract(parts: list[Part]) -> list[Spec]:
+def _extract(parts: list[Part]) -> list[Spec]:
     return coefficients(parts) + (model_rows(parts) or label_rows(parts))
+
+
+def extract(parts: list[Part]) -> list[Spec]:
+    specs = _extract(parts)
+    if any(p.second_reading for p in parts):  # read by OCR: keep what the second reading confirms
+        check = _extract([Part(p.page, p.section, p.second_reading or p.lines) for p in parts])
+        confirmed = {(s.model, s.param, s.value) for s in check}
+        specs = [s for s in specs if (s.model, s.param, s.value) in confirmed]
+    return specs

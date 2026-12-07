@@ -44,19 +44,20 @@ On Claude, the tools are declared `strict`, so arguments always match the schema
 
 | | Anthropic | OpenAI |
 |---|---|---|
-| API | Messages API (`anthropic` SDK) | Chat Completions (`openai` SDK) |
-| Default model | `claude-opus-5-5` | `gpt-5` |
-| Effort (UI: Low / Med / High) | `output_config.effort`; thinking is adaptive | `reasoning_effort` |
-| Tool errors | `tool_result` with `is_error: true` | `tool` message starting `Error:` |
-| Refusals | Server-side fallback on Opus 5.5 and Sonnet 5.5: if the model declines, the API re-runs the request on a fallback model in the same call. The answer shows which model replied. | `refusal` / `content_filter` reported as a refusal |
+| API | Messages API (`anthropic` SDK) | Responses API (`openai` SDK): gpt-5.5 and later only accept tools with a reasoning effort here, not in Chat Completions |
+| Default model (effort low) | `claude-haiku-5-5` | `gpt-5.6-luna` |
+| Default provider when | it has a key (also when both or neither do) | only it has a key |
+| Effort (UI: Low / Med / High) | `output_config.effort`; thinking is adaptive | `reasoning.effort` |
+| Tool errors | `tool_result` with `is_error: true` | `function_call_output` starting `Error:` |
+| Refusals | Server-side fallback on Opus 5.5 and Sonnet 5.5: if the model declines, the API re-runs the request on a fallback model in the same call. The answer shows which model replied. | a `refusal` part or a `content_filter` cut-off reported as a refusal |
 
-Each provider keeps its conversation in its own message format and only ever appends to it. Claude's thinking blocks are tied to the conversation they came from, so they go back unchanged.
+Each provider keeps its conversation in its own message format and only ever appends to it. Claude's thinking blocks and OpenAI's reasoning items are tied to the conversation they came from, so they go back unchanged.
 
-API errors are translated into a status and a plain message for the UI: a bad key, an unknown model, a rate or spend limit, a timeout (120 s), or a provider that isn't set up.
+API errors are translated into a status and a plain message for the UI: a bad key, an unknown model, a rate or spend limit, an account out of credits, a timeout (120 s), or a provider that isn't set up.
 
 ### The shift report
 
-`POST /reports/shift` builds the facts from the data: what happened and the impact on OEE. It then asks the agent, on the default model, to write "For next shift": 2–4 actions, each with its reason, after checking the alerts and SOPs. Without a model the report still has its facts, and that section says why it's missing.
+`POST /reports/shift` builds the facts from the data: what happened and the impact on OEE. It then asks the agent, on the default provider and model, to write "For next shift": 2–4 actions, each with its reason, after checking the alerts and SOPs. Without a model the report still has its facts, and that section says why it's missing.
 
 ## Credentials
 

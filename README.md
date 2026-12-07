@@ -36,7 +36,7 @@ A simulated solar module production line streams machine data over Modbus. Pytho
 | `backend/simulator/` | Stringer, laminator, IV tester exposed as Modbus TCP registers (`pymodbus`) | **done**: faults, drift, interlock, register map |
 | `backend/collector/` | Polls registers, writes readings, machine states, module steps, work orders to PostgreSQL | **done**: traceability, state intervals, gap and staleness warnings |
 | `backend/analytics/` | OEE = Availability × Performance × Quality, rule alerts, anomaly detection | **done**: shift OEE with downtime reasons, alert worker, rolling z-score |
-| `backend/rag/` | Datasheet + SOP ingestion, spec extraction, retrieval | **done**: 7 documents, 108 specs with source lines, BM25 retrieval (hit@3 13/14 on its eval) |
+| `backend/rag/` | Datasheet + SOP ingestion, spec extraction, retrieval | **done**: 14 documents (8 read by OCR), 297 specs with source lines, BM25 retrieval (hit@3 12/13 on its eval) |
 | `backend/api/` | FastAPI: `/oee`, `/stations`, `/modules/{serial}/trace`, `/alerts`, `/documents`, `/ask`, shift report; the agent | **done**: agent with 4 tools over Anthropic or OpenAI ([how it works](backend/api/README.md)) |
 | `backend/erp/` | NetSuite-style mock REST service and sync job | **done**: work orders in, hourly completions out, idempotent; behind an interface a real NetSuite client could implement ([how it works](backend/erp/README.md)) |
 | `frontend/` | Operator UI: Overview, Ask Copilot, Module trace, Alerts, Documents, Shift report | **live** |
@@ -78,7 +78,15 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 cd frontend && npm install
 ```
 
-Then, one per terminal:
+Then start everything in one terminal (Ctrl+C stops it all):
+
+```bash
+./dev.sh
+```
+
+Open http://localhost:5173. `dev.sh` reads `.env` (your API keys, `PLANT_TZ`, `ERP_SYNC_S`), points `DATABASE_URL` at your local PostgreSQL, loads the documents, and starts the seven services below with each output line labeled by service. `SIM_SPEED=30 ./dev.sh` runs the line faster.
+
+Or run each service in its own terminal:
 
 ```bash
 cd backend/simulator && source .venv/bin/activate && python -m sim.server --speed 10
@@ -148,10 +156,10 @@ CI runs the API, simulator, collector, analytics, RAG and ERP tests (all but the
 
 ## API keys
 
-The agent supports both the Anthropic and OpenAI APIs; Ask Copilot picks the provider, model and effort per question. Without a key, `/ask` says which one is missing, and the rest of the app works as before.
+The agent supports both the Anthropic and OpenAI APIs; Ask Copilot picks the provider, model and effort per question. The default provider is the one with a key in `.env` (Anthropic if both have one). Without a key, `/ask` says which one is missing, and the rest of the app works as before.
 
 - **Docker:** put `ANTHROPIC_API_KEY` (and `OPENAI_API_KEY` for OpenAI) in `.env`. It's never committed; see `.gitignore`.
-- **Without Docker:** run `ant auth login` once, or `export ANTHROPIC_API_KEY=...` in the API's terminal before starting it.
+- **Without Docker:** `./dev.sh` reads the same `.env`. If you start the API by hand instead, `export` the keys in its terminal first (or run `ant auth login` for Anthropic).
 
 Set a monthly spend limit on each provider's console.
 

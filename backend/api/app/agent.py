@@ -14,7 +14,13 @@ import psycopg
 from . import line, providers, tools
 
 MAX_ROUNDS = 8
-DEFAULT = {"provider": "anthropic", "model": "claude-opus-5-5", "effort": "medium"}
+DEFAULT_MODEL = {"anthropic": "claude-haiku-5-5", "openai": "gpt-5.6-luna"}  # used when a request names no model
+
+
+def default() -> dict:
+    """The provider with a key: Anthropic if both (or neither) have one, so a missing key gets a clear error."""
+    provider = "openai" if providers.configured("openai") and not providers.configured("anthropic") else "anthropic"
+    return {"provider": provider, "model": DEFAULT_MODEL[provider], "effort": "low"}
 
 SYSTEM = """You are Solar Line Copilot, the assistant for Line 1 of a solar module plant (a simulated plant, built as a demo).
 
@@ -84,4 +90,4 @@ def next_shift_actions(conn: psycopg.Connection, report: dict) -> str:
                 f"{facts}\n\nCheck the alerts and the SOPs that apply, then give 2 to 4 concrete actions for the "
                 "incoming shift as markdown bullets, each with its reason in a few words. Name SOP sections instead of "
                 "citation numbers. No heading or preamble. If the shift was clean, say so in one line.")
-    return answer(conn, question, **DEFAULT)["answer"]
+    return answer(conn, question, **default())["answer"]

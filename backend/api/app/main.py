@@ -18,7 +18,7 @@ from analytics.plant import NAMES
 from analytics.store import apply_schema
 
 from . import agent, erp, library, line
-from .providers import ProviderError
+from .providers import ProviderError, configured
 
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://solar:solar@localhost:5432/solar_line")
 
@@ -144,9 +144,9 @@ def get_document(doc_id: str, conn=Depends(db)):
 
 class AskRequest(BaseModel):
     question: str = Field(min_length=1, max_length=2000)
-    provider: Literal["anthropic", "openai"] = agent.DEFAULT["provider"]
-    model: str = agent.DEFAULT["model"]
-    effort: Literal["low", "medium", "high"] = agent.DEFAULT["effort"]  # Claude: effort; OpenAI: reasoning effort
+    provider: Literal["anthropic", "openai"] | None = None  # None: the one with a key (agent.default)
+    model: str | None = None  # None: the provider's default model
+    effort: Literal["low", "medium", "high"] = "low"  # Claude: effort; OpenAI: reasoning effort
 
 
 class ToolCall(BaseModel):
@@ -166,11 +166,18 @@ class AskResponse(BaseModel):
     effort: str
 
 
+@app.get("/providers")
+def get_providers():
+    """Which providers have a key, and the default the Ask screen starts on."""
+    return {"default": agent.default(), "configured": {p: configured(p) for p in ("anthropic", "openai")}}
+
+
 @app.post("/ask", response_model=AskResponse)
 def ask(req: AskRequest, conn=Depends(db)):
     """The agent answers with the line and document tools; the response lists every tool call and source."""
     try:
-        return agent.answer(conn, req.question, req.provider, req.model, req.effort)
+        provider = req.provider or agent.default()["provider"]
+        return agent.answer(conn, req.question, provider, req.model or agent.DEFAULT_MODEL[provider], req.effort)
     except ProviderError as e:
         raise HTTPException(e.status, e.message)
 
