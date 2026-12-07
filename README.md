@@ -4,16 +4,22 @@ A simulated solar module production line streams machine data over Modbus. Pytho
 
 > **Status: every part is live.** The simulated line flows through the collector and analytics into the API and UI: OEE, station status, alerts, module traces and the shift report are real. The Documents screen searches real datasheets and SOPs. Ask Copilot runs an agent (Claude or OpenAI) that answers by calling tools over the line data and documents, and writes the shift report's actions for the next shift. Work orders come from a NetSuite-style mock ERP, and finished modules are pushed back to it.
 
+## Solar Production Line Overview
 <img width="1920" height="958" alt="1 ) Solar Line Copilot Overview Screenshot" src="https://github.com/user-attachments/assets/e16c6988-3a24-4a00-bf53-da93f1fda57b" />
 
+## Module Trace
 <img width="1920" height="958" alt="2 ) Module Trace" src="https://github.com/user-attachments/assets/23346c1e-c568-4c8b-adac-c9c52b222cf1" />
 
+## Alerts
 <img width="1920" height="958" alt="3 ) Alerts Screenshot" src="https://github.com/user-attachments/assets/33f1ae5d-c2ed-4663-9954-3dc746590e22" />
 
+## Solar Panel Data Documents
 <img width="1920" height="957" alt="4 ) Documents Screenshot" src="https://github.com/user-attachments/assets/f6c4bc64-9a73-4adb-8d86-ef05dbe37f38" />
 
+## Ask Copilot (AI APIs and RAG functionality)
 <img width="1914" height="959" alt="5 ) Ask Copilot Screenshot" src="https://github.com/user-attachments/assets/a11450f0-2c54-4e19-853c-cc5d548a3646" />
 
+## Shift Report
 <img width="1920" height="958" alt="6 ) Shift report Screenshot 1" src="https://github.com/user-attachments/assets/b1805546-b3ce-46ef-a8a7-63a4307f863d" />
 
 <img width="1920" height="911" alt="7 ) Shift report Screenshot 2" src="https://github.com/user-attachments/assets/6fd84fb5-0f37-4332-9e01-c56f837eda4c" />
