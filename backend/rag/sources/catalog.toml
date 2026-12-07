@@ -1,6 +1,8 @@
 # The document library: what each source file is. Ingestion reads only what's listed here.
 # `pages` picks a page range out of a PDF (1-based, inclusive), so one file can hold several documents.
-# `origin`: public = a manufacturer's published datasheet; internal = written for the simulated plant.
+# `ocr = true` reads a PDF by OCR, for sheets whose text is drawn as shapes.
+# `origin`: public = a manufacturer's published datasheet, its `file` relative to the repository's "Solar Datasheets"
+# folder; internal = written for the simulated plant, its `file` relative to this folder.
 
 [[document]]
 id = "slc-400m"
@@ -27,19 +29,11 @@ file = "internal/sop-ivt-001.md"
 summary = "Flash test, pass/reject limits, power bins and re-test of held modules"
 
 [[document]]
-id = "rec-alpha-pure-rx"
-title = "REC Alpha Pure-RX datasheet"
-type = "datasheet"
-origin = "public"
-file = "datasheets/rec-alpha-pure-rx.pdf"
-summary = "REC heterojunction module, 460–485 W"
-
-[[document]]
 id = "tesla-tsp-415-420"
 title = "Tesla Solar Panel TSP-415/420 datasheet"
 type = "datasheet"
 origin = "public"
-file = "datasheets/tesla-tsp-415-420.pdf"
+file = "Tesla Solar Panel (TSP-415 : TSP-420)/Tesla Solar Panel Datasheet.pdf"
 summary = "Tesla residential module, 415–420 W"
 
 [[document]]
@@ -47,7 +41,7 @@ id = "csi-topbihiku7"
 title = "Canadian Solar TOPBiHiKu7 CS7N-TB-AG datasheet"
 type = "datasheet"
 origin = "public"
-file = "datasheets/utility-module-and-tracker.pdf"
+file = "Public Utility : Solar Tracker Spec Sheet/Public Utility : Solar Tracker Spec Sheet.pdf"
 pages = [2, 3]
 summary = "Utility-scale bifacial TOPCon module, 685–715 W"
 
@@ -56,6 +50,80 @@ id = "gamechange-genius-tracker-1p"
 title = "GameChange Genius Tracker 1P datasheet"
 type = "datasheet"
 origin = "public"
-file = "datasheets/utility-module-and-tracker.pdf"
+file = "Public Utility : Solar Tracker Spec Sheet/Public Utility : Solar Tracker Spec Sheet.pdf"
 pages = [5, 6]
 summary = "Single-axis solar tracker; talks Modbus TCP to SCADA"
+
+# Hounen Solar sheets draw their numbers as shapes, not text, so they're read by OCR (rag/ocr.py).
+
+[[document]]
+id = "hnm7-shdb108"
+title = "Hounen Solar HNM7-SHDB108 datasheet"
+type = "datasheet"
+origin = "public"
+file = "Hounensolar Datasheets/HNM7-SH108 PERC_395-420W.pdf"
+ocr = true
+summary = "Hounen Solar PERC half-cell module, 395–420 W"
+
+[[document]]
+id = "hnm7-shdb144"
+title = "Hounen Solar HNM7-SHDB144 datasheet"
+type = "datasheet"
+origin = "public"
+file = "Hounensolar Datasheets/HNM7-SHDB144 PERC_535-560W.pdf"
+ocr = true
+summary = "Hounen Solar PERC half-cell module, 535–560 W"
+
+[[document]]
+id = "hnm7-shldd156"
+title = "Hounen Solar HNM7-SHLDD156 datasheet"
+type = "datasheet"
+origin = "public"
+file = "Hounensolar Datasheets/HNM7-SHLDD156 PERC_585-610W.pdf"
+ocr = true
+summary = "Hounen Solar PERC half-cell module, 585–610 W"
+
+[[document]]
+id = "hnm7-uhldd108"
+title = "Hounen Solar HNM7-UHLDD108 datasheet"
+type = "datasheet"
+origin = "public"
+file = "Hounensolar Datasheets/HNM7-UHLDD108-N-TYPE-420-440W.pdf"
+ocr = true
+summary = "Hounen Solar N-type half-cell module, 420–440 W"
+
+[[document]]
+id = "hnm7-uhldd144"
+title = "Hounen Solar HNM7-UHLDD144 datasheet"
+type = "datasheet"
+origin = "public"
+file = "Hounensolar Datasheets/HNM7-UHLDD144 N-TYPE_565-585W.pdf"
+ocr = true
+summary = "Hounen Solar N-type half-cell module, 565–585 W"
+
+[[document]]
+id = "hnm7-uhldd156"
+title = "Hounen Solar HNM7-UHLDD156 datasheet"
+type = "datasheet"
+origin = "public"
+file = "Hounensolar Datasheets/HNM7-UHLDD156 N-TYPE_610-630W.pdf"
+ocr = true
+summary = "Hounen Solar N-type half-cell module, 610–630 W"
+
+[[document]]
+id = "hnm8-tpldd132"
+title = "Hounen Solar HNM8-TPLDD132 datasheet"
+type = "datasheet"
+origin = "public"
+file = "Hounensolar Datasheets/HNM8-TPLDD132 PERC_650-670W.pdf"
+ocr = true
+summary = "Hounen Solar PERC half-cell module, 650–670 W"
+
+[[document]]
+id = "hnm8-gpldd132"
+title = "Hounen Solar HNM8-GPLDD132 datasheet"
+type = "datasheet"
+origin = "public"
+file = "Hounensolar Datasheets/HNM8-GPLDD132 N-TYPE_700-725W.pdf"
+ocr = true
+summary = "Hounen Solar N-type half-cell module, 700–725 W"

@@ -22,7 +22,7 @@ Line simulator ──Modbus TCP──▶ Collector ──writes──▶ Postgre
 | `backend/simulator/` | Stringer, laminator, IV tester exposed as Modbus TCP registers (`pymodbus`) | **done**: faults, drift, interlock, register map |
 | `backend/collector/` | Polls registers, writes readings, machine states, module steps, work orders to PostgreSQL | **done**: traceability, state intervals, gap and staleness warnings |
 | `backend/analytics/` | OEE = Availability × Performance × Quality, rule alerts, anomaly detection | **done**: shift OEE with downtime reasons, alert worker, rolling z-score |
-| `backend/rag/` | Datasheet + SOP ingestion, spec extraction, retrieval | **done**: 7 documents, 108 specs with source lines, BM25 retrieval (hit@3 13/14 on its eval) |
+| `backend/rag/` | Datasheet + SOP ingestion, spec extraction, retrieval | **done**: 14 documents (8 read by OCR), 297 specs with source lines, BM25 retrieval (hit@3 12/13 on its eval) |
 | `backend/api/` | FastAPI: `/oee`, `/stations`, `/modules/{serial}/trace`, `/alerts`, `/documents`, `/ask`, shift report; the agent | **done**: agent with 4 tools over Anthropic or OpenAI ([how it works](backend/api/README.md)) |
 | `backend/erp/` | NetSuite-style mock REST service and sync job | **done**: work orders in, hourly completions out, idempotent; behind an interface a real NetSuite client could implement ([how it works](backend/erp/README.md)) |
 | `frontend/` | Operator UI: Overview, Ask Copilot, Module trace, Alerts, Documents, Shift report | **live** |

@@ -46,8 +46,8 @@ SPECS = [
     {
         "name": "search_docs",
         "description": "Keyword search over the document library: the SLC-400M datasheet (the product Line 1 builds), "
-                       "SOP-LAM-002 (laminator), SOP-IVT-001 (IV test and binning), and public datasheets from REC, "
-                       "Tesla, Canadian Solar and GameChange. Returns the best-matching passages with their document "
+                       "SOP-LAM-002 (laminator), SOP-IVT-001 (IV test and binning), and public datasheets from "
+                       "Tesla, Canadian Solar, GameChange and Hounen Solar (eight module series). Returns the best-matching passages with their document "
                        "and page or section. Use specific terms (e.g. 'temperature coefficient Pmax SLC-400M').",
         "input_schema": {"type": "object", "properties": {
             "query": {"type": "string"},

@@ -32,7 +32,7 @@ def test_ingest_writes_the_library_and_replaces_it(conn):
     again = ingest(conn, docs)  # a re-run replaces, never duplicates
     assert first == again
     count = lambda table: conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
-    assert count("documents") == len(docs) == 7
+    assert count("documents") == len(docs) == 14
     assert count("doc_chunks") == sum(c for c, _ in first.values())
     assert count("doc_specs") == sum(s for _, s in first.values())
     assert first["sop-lam-002"][1] == 0  # SOPs are chunked, not spec-extracted
