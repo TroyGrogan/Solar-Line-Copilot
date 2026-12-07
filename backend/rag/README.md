@@ -1,6 +1,6 @@
 # RAG: datasheets and SOPs
 
-Loads the document library into PostgreSQL. Each document is cut into chunks for retrieval, and its key electrical specs (Pmax, Voc, Isc, Vmp, Imp, efficiency, temperature coefficients) go into a SQL table with the line each value came from. The API's Documents screen and the agent's `search_docs` tool read from here.
+Loads the document library into PostgreSQL: 14 documents (110 chunks, 297 specs), 8 of them read by OCR. Each document is cut into chunks for retrieval, and its key electrical specs (Pmax, Voc, Isc, Vmp, Imp, efficiency, temperature coefficients) go into a SQL table with the line each value came from. The API's Documents screen and the agent's `search_docs` tool read from here.
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
@@ -8,11 +8,11 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python -m rag.eval     # retrieval eval, no database needed
 ```
 
-`rag.ingest` replaces the whole library in one transaction, so run it again whenever `sources/` changes. In Docker the `rag` service runs it once at startup.
+`rag.ingest` replaces the whole library in one transaction, so run it again whenever `sources/` or the repository's `Solar Datasheets/` folder changes. In Docker the `rag` service runs it once at startup.
 
 ## The library
 
-`sources/catalog.toml` lists every document: its file, type, origin and, for a PDF that holds several documents, its page range. Internal documents live in `sources/internal/`; public datasheet PDFs are read from the repository's `Solar Datasheets/` folder (in Docker, a second build context copied to `DATASHEETS_DIR`).
+`sources/catalog.toml` lists every document: its file, type, origin, for a PDF that holds several documents its page range, and `ocr = true` for a PDF to be read by OCR. Only what's listed is ingested. Internal documents live in `sources/internal/`; public datasheet PDFs are read from the repository's `Solar Datasheets/` folder (in Docker, a second build context copied to `DATASHEETS_DIR`).
 
 | Document | Origin | Chunks | Specs |
 |---|---|---|---|
@@ -30,6 +30,9 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 | Hounen Solar HNM7-UHLDD156 | public datasheet (PDF, OCR) | 8 | 30 (5 models) |
 | Hounen Solar HNM8-TPLDD132 | public datasheet (PDF, OCR) | 7 | 33 (5 models) |
 | Hounen Solar HNM8-GPLDD132 | public datasheet (PDF, OCR) | 8 | 3 (coefficients only: one reading lost the Pmax row) |
+| **Total: 14 documents** | | **110** | **297** |
+
+Every PDF here is 2 pages after page ranges are applied. A Hounen "model" counts if any of its values survived OCR. Of the 38 Hounen models, 18 have all six table values (Pmax, Vmp, Imp, Voc, Isc, efficiency) and 20 are missing some that the two readings didn't agree on (see OCR below).
 
 The SLC-400M and the SOPs describe the simulated plant, so their numbers match the simulator: platen limits 145–150 °C, the 152.5 °C interlock, the 400 W reject line. That lets the agent join line data with documents, for example an alert on LAM-01 with SOP-LAM-002 §5.
 
@@ -51,7 +54,7 @@ The tokenizer handles datasheet spelling:
 - Endings are folded: binned, binning and bins all match bin.
 - Contractions and filler words are dropped.
 
-**Why BM25 and not embeddings:** questions about datasheets turn on exact tokens (Voc, Pmax, 400 W, SOP numbers, fault code 3). Keyword ranking matches those exactly, while embeddings tend to blur them ("400 W" and "415 W" look alike). The library is 110 chunks: building the index takes about 3 ms and a query well under 1 ms, with no model or vector store. The next step for a larger library would be hybrid: BM25 plus pgvector embeddings, merged with reciprocal rank fusion. The eval below is how to tell whether that helps.
+**Why BM25 and not embeddings:** questions about datasheets turn on exact tokens (Voc, Pmax, 400 W, SOP numbers, fault code 3). Keyword ranking matches those exactly, while embeddings tend to blur them ("400 W" and "415 W" look alike). The library is 110 chunks: building the index takes about 8 ms and a query under 0.1 ms, with no model or vector store. The next step for a larger library would be hybrid: BM25 plus pgvector embeddings, merged with reciprocal rank fusion. The eval below is how to tell whether that helps.
 
 ### Eval
 
@@ -75,20 +78,20 @@ Rules, not a model: a datasheet states these values in a few fixed shapes, and a
 | Model rows | `CS7N-685TB-AG 685 W 39.4 V 17.39 A 47.3 V 18.34 A 22.1%` | Values are tagged by unit. Of the two voltages the larger is Voc, because open-circuit voltage always exceeds the max-power point; of the two currents the larger is Isc. |
 | Coefficients | `Temperature Coefficient (Pmax) -0.29 % / °C` | Each `%/°C` value is named by the nearest Pmax, Voc or Isc before it on its line. One set per sheet (`model = ''`). |
 
-STC tables come before NMOT tables on every sheet, so the first value found wins. `tests/test_specs.py` checks 27 values against the printed datasheets, plus 132 values on four Hounen sheets that were checked by eye against the page images.
+STC tables come before NMOT tables on every sheet, so the first value found wins. `tests/test_specs.py` checks 21 values against the text-based datasheets. For four Hounen sheets (UHLDD144, UHLDD156, TPLDD132, SHDB144) it holds the 105 STC values of Pmax, Vmp, Imp, Voc and Isc, checked by eye against the page images. Every value extracted from those sheets must match, and at least 85 must be extracted (91 are today).
 
 ## OCR
 
-The Hounen Solar sheets draw their text as vector shapes, so `pypdf` finds no text (or only labels with no numbers). `rag/ocr.py` renders each page with `pypdfium2` and reads it with Tesseract, **twice**, from differently prepared images: 400 dpi grayscale with automatic layout, and 500 dpi black-and-white as one uniform block. The first reading is the page's text for chunks. A spec is kept only if both readings produce it.
+The Hounen Solar sheets draw their text as vector shapes, so `pypdf` finds no text (or only labels with no numbers). `rag/ocr.py` renders each page with `pypdfium2` and reads it with Tesseract, **twice**, from differently prepared images: 400 dpi grayscale with automatic layout, and 500 dpi black-and-white as one uniform block. The first reading is the page's text for chunks. A spec is kept only if both readings produce it: the same model, parameter and value.
 
-Why two: in this font a thin "1" is often read as "4", which gives a value that is wrong but still plausible (14.44 A for 14.41 A). Against 100 hand-checked values on two sheets, each reading alone got 4–6 wrong, but the two never agreed on a wrong value. Of the 132 checked values, 91 are kept and every one is correct; the rest are dropped, not guessed.
+Why two: in this font a thin "1" is often read as "4", which gives a value that is wrong but still plausible (14.44 A for 14.41 A). The settings were picked against 100 hand-checked cells (STC and NMOT) on UHLDD144 and UHLDD156. The first reading got 5 wrong, 4 of them still plausible. The second got 6 wrong, all implausible or garbled. The two never agreed on a wrong value. Of the 105 values in the tests, 91 are kept and every one is correct. The other 14 are dropped, not guessed.
 
 The readings are cached in `sources/ocr/<hash of the PDF>.json` and committed, so ingestion, Docker and CI never run OCR and need neither Tesseract nor `pypdfium2`. A new or changed scanned PDF does:
 
 ```bash
 brew install tesseract              # or: apt install tesseract-ocr
 .venv/bin/pip install pypdfium2 pillow
-.venv/bin/python -m rag.eval        # any load of the library writes the missing readings (about 10 s a page)
+.venv/bin/python -m rag.eval        # any load of the library writes the missing readings (about 12 s a page)
 ```
 
 ## Tables

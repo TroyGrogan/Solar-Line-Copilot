@@ -79,7 +79,7 @@ def test_ocr_never_keeps_a_wrong_value(specs):
                 if s := specs[doc].get((name.format(w), param)):
                     assert s.value == pytest.approx(value), (doc, w, param)
                     kept += 1
-    assert kept >= 85  # of 132: 91 survive both readings
+    assert kept >= 85  # of 105: 91 survive both readings
 
 
 def test_ocr_drops_a_misprint(specs):
